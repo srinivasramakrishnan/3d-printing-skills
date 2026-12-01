@@ -3,7 +3,7 @@ import os
 import wave
 import subprocess
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
 
 W, H, FPS = 1080, 1920, 30
 FONT_PATH = "/System/Library/Fonts/Avenir Next.ttc"
@@ -116,8 +116,21 @@ def make_end_card(
     headline_lines=("More dark pink toys", "coming soon"),
     subline="Follow to stay tuned",
     handle="@fresiprints",
+    cta_keyword=None,
+    cta_action="to receive the STL files",
+    kicker="Want to print this?",
 ):
-    """Render the signature @fresiprints dark-pink 9:16 end card."""
+    """Render the signature @fresiprints dark-pink 9:16 end card.
+
+    When cta_keyword is provided (e.g. 'FRACTIONS'), renders the standardized
+    comment-to-receive CTA layout:
+      [Geometric 4-quarter mark]
+      kicker ("Want to print this?")
+      "Follow & comment"
+      ['FRACTIONS']  (dark frosted pill with #FF5298 bold text)
+      cta_action ("to receive the STL files")
+      [@fresiprints]
+    """
     yy, xx = np.mgrid[0:H, 0:W]
     dx = (xx - W * 0.5) / (W * 0.85)
     dy = (yy - H * 0.44) / (H * 0.65)
@@ -125,47 +138,224 @@ def make_end_card(
     r = np.clip(220 - 102 * (dist ** 1.25), 75, 230).astype(np.uint8)
     g = np.clip(30 - 20 * (dist ** 1.25), 8, 50).astype(np.uint8)
     b = np.clip(104 - 46 * (dist ** 1.25), 40, 120).astype(np.uint8)
-    img = Image.fromarray(np.dstack([r, g, b]))
+    img = Image.fromarray(np.dstack([r, g, b])).convert("RGBA")
     draw = ImageDraw.Draw(img)
 
     # Geometric 4-quarter fraction mark with green knobs
-    cx, cy, s = W // 2, 600, 118
-    draw.rounded_rectangle([cx - s, cy - s, cx + s, cy + s], radius=22, outline=(255, 255, 255), width=6)
-    draw.line([cx - s + 12, cy - s + 12, cx + s - 12, cy + s - 12], fill=(255, 255, 255), width=5)
-    draw.line([cx + s - 12, cy - s + 12, cx - s + 12, cy + s - 12], fill=(255, 255, 255), width=5)
-    for kx, ky in [(cx, cy - 52), (cx, cy + 52), (cx - 52, cy), (cx + 52, cy)]:
-        draw.ellipse([kx - 14, ky - 14, kx + 14, ky + 14], fill=(102, 217, 118))
+    cx, cy, s = W // 2, (535 if cta_keyword else 600), 112
+    draw.rounded_rectangle([cx - s, cy - s, cx + s, cy + s], radius=22, outline=(255, 255, 255, 255), width=6)
+    draw.line([cx - s + 12, cy - s + 12, cx + s - 12, cy + s - 12], fill=(255, 255, 255, 255), width=5)
+    draw.line([cx + s - 12, cy - s + 12, cx - s + 12, cy + s - 12], fill=(255, 255, 255, 255), width=5)
+    for kx, ky in [(cx, cy - 50), (cx, cy + 50), (cx - 50, cy), (cx + 50, cy)]:
+        draw.ellipse([kx - 14, ky - 14, kx + 14, ky + 14], fill=(102, 217, 118, 255))
 
-    font_big = ImageFont.truetype(FONT_PATH, 60, index=0)
-    font_sub = ImageFont.truetype(FONT_PATH, 42, index=2)
+    font_big = ImageFont.truetype(FONT_PATH, 62, index=0)
+    font_kw = ImageFont.truetype(FONT_PATH, 64, index=0)
+    font_sub = ImageFont.truetype(FONT_PATH, 44, index=2)
+    font_kicker = ImageFont.truetype(FONT_PATH, 38, index=2)
     font_handle = ImageFont.truetype(FONT_PATH, 52, index=0)
 
-    def draw_centered(text, y, font, fill=(255, 255, 255)):
+    def draw_centered(text, y, font, fill=(255, 255, 255, 255)):
         bbox = draw.textbbox((0, 0), text, font=font)
         tw = bbox[2] - bbox[0]
-        draw.text(((W - tw) // 2, y), text, font=font, fill=fill)
+        draw.text(((W - tw) // 2 - bbox[0], y - bbox[1]), text, font=font, fill=fill)
+        return bbox[3] - bbox[1]
 
-    y_cur = 795
-    for line in headline_lines:
-        draw_centered(line, y_cur, font_big, (255, 255, 255))
-        y_cur += 77
+    if cta_keyword:
+        y_cur = 720
+        if kicker:
+            draw_centered(kicker, y_cur, font_kicker, (255, 224, 236, 240))
+            y_cur += 68
 
-    draw_centered(subline, y_cur + 23, font_sub, (255, 224, 236))
+        draw_centered("Follow & comment", y_cur, font_big, (255, 255, 255, 255))
+        y_cur += 92
 
-    pill_y = y_cur + 156
+        kw_text = f"'{cta_keyword.strip().strip(chr(39)).strip(chr(34))}'"
+        kb = draw.textbbox((0, 0), kw_text, font=font_kw)
+        kw, kh = kb[2] - kb[0], kb[3] - kb[1]
+        kpx, kpy = 46, 20
+        pill_x0 = (W - kw) // 2 - kpx
+        pill_y0 = y_cur
+        pill_x1 = (W + kw) // 2 + kpx
+        pill_y1 = y_cur + kh + kpy * 2
+        draw.rounded_rectangle(
+            [pill_x0, pill_y0, pill_x1, pill_y1],
+            radius=32,
+            fill=(18, 10, 16, 155),
+            outline=(255, 224, 236, 140),
+            width=3,
+        )
+        draw.text((pill_x0 + kpx - kb[0], pill_y0 + kpy - kb[1]), kw_text, font=font_kw, fill=(255, 82, 152, 255))
+        y_cur = pill_y1 + 36
+
+        draw_centered(cta_action, y_cur, font_sub, (255, 224, 236, 255))
+        pill_y = y_cur + 135
+    else:
+        y_cur = 795
+        for line in headline_lines:
+            draw_centered(line, y_cur, font_big, (255, 255, 255, 255))
+            y_cur += 77
+        draw_centered(subline, y_cur + 23, font_sub, (255, 224, 236, 255))
+        pill_y = y_cur + 156
+
     bbox = draw.textbbox((0, 0), handle, font=font_handle)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     px, py = 62, 24
     draw.rounded_rectangle(
-        [(W - tw) // 2 - px, pill_y - py, (W + tw) // 2 + px, pill_y + th + py + 10],
+        [(W - tw) // 2 - px, pill_y - py, (W + tw) // 2 + px, pill_y + th + py + 6],
         radius=48,
-        fill=(255, 255, 255),
+        fill=(255, 255, 255, 255),
     )
-    draw.text(((W - tw) // 2, pill_y), handle, font=font_handle, fill=(173, 20, 87))
+    draw.text(((W - tw) // 2 - bbox[0], pill_y - bbox[1]), handle, font=font_handle, fill=(173, 20, 87, 255))
 
     os.makedirs(os.path.dirname(out_png), exist_ok=True)
-    img.save(out_png)
+    img.convert("RGB").save(out_png)
     return out_png
+
+
+def make_cover(
+    src_image,
+    out_png,
+    eyebrow,
+    headline_line1,
+    headline_line2,
+    subline="zero CAD  •  built with AI  •  @fresiprints",
+    y_offset=0,
+    photo_crop_top_ratio=0.0,
+):
+    """Render a consistent @fresiprints 9:16 Instagram Reels cover (3:4 profile-grid safe).
+
+    eyebrow: str (rendered uppercase in #C2185B pill, Avenir Next Bold)
+    headline_line1 / headline_line2: list of (text, color_key) where color_key is 'white' or 'pink'
+    subline: str (Avenir Next DemiBold in #FFE0EC)
+    """
+    from PIL import ImageOps
+
+    img = ImageOps.exif_transpose(Image.open(src_image)).convert("RGB")
+    iw, ih = img.size
+    if photo_crop_top_ratio > 0:
+        cut_y = int(round(ih * photo_crop_top_ratio))
+        img = img.crop((0, cut_y, iw, ih))
+        iw, ih = img.size
+
+    scale = W / iw
+    nw, nh = W, int(round(ih * scale))
+    img = img.resize((nw, nh), Image.Resampling.LANCZOS)
+
+    img = ImageEnhance.Contrast(img).enhance(1.06)
+    img = ImageEnhance.Color(img).enhance(1.10)
+    img = ImageEnhance.Sharpness(img).enhance(1.12)
+
+    canvas = Image.new("RGB", (W, H), (18, 10, 16))
+    canvas.paste(img, (0, y_offset))
+    bottom_y = y_offset + nh
+    if bottom_y < H:
+        strip_h = min(160, nh)
+        strip = img.crop((0, nh - strip_h, W, nh)).resize((W, H - bottom_y), Image.Resampling.BILINEAR)
+        strip = strip.filter(ImageFilter.GaussianBlur(28))
+        canvas.paste(strip, (0, bottom_y))
+
+    canvas = canvas.convert("RGBA")
+
+    scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sdraw = ImageDraw.Draw(scrim)
+    for y in range(H):
+        if y >= 1040:
+            t = min(1.0, (y - 1040) / 420.0)
+            t = t * t * (3 - 2 * t)
+            alpha = int(238 * t)
+            sdraw.line([(0, y), (W, y)], fill=(18, 10, 16, alpha))
+        elif y < 220:
+            t = 1.0 - (y / 220.0)
+            alpha = int(65 * t * t)
+            sdraw.line([(0, y), (W, y)], fill=(18, 10, 16, alpha))
+
+    canvas = Image.alpha_composite(canvas, scrim)
+    draw = ImageDraw.Draw(canvas)
+
+    # Same Avenir Next Bold (index=0) for both Eyebrow pill and Headline
+    font_pill = ImageFont.truetype(FONT_PATH, 34, index=0)
+    font_h1 = ImageFont.truetype(FONT_PATH, 96, index=0)
+    font_sub = ImageFont.truetype(FONT_PATH, 38, index=2)
+
+    def text_size(text, font):
+        bbox = draw.textbbox((0, 0), text, font=font)
+        return bbox[2] - bbox[0], bbox[3] - bbox[1], bbox[0], bbox[1]
+
+    # 1. Eyebrow pill
+    pill_text = eyebrow.upper()
+    pw, ph, pbx, pby = text_size(pill_text, font_pill)
+    pad_x, pad_y = 32, 15
+    pill_w = pw + pad_x * 2
+    pill_h = ph + pad_y * 2
+    pill_x = (W - pill_w) // 2
+    pill_y = 1188
+
+    shadow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sh_draw = ImageDraw.Draw(shadow_layer)
+    sh_draw.rounded_rectangle(
+        [pill_x, pill_y + 6, pill_x + pill_w, pill_y + pill_h + 6],
+        radius=pill_h // 2,
+        fill=(0, 0, 0, 130),
+    )
+    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(10))
+    canvas = Image.alpha_composite(canvas, shadow_layer)
+    draw = ImageDraw.Draw(canvas)
+
+    draw.rounded_rectangle(
+        [pill_x, pill_y, pill_x + pill_w, pill_y + pill_h],
+        radius=pill_h // 2,
+        fill=(194, 24, 91, 245),
+    )
+    draw.text((pill_x + pad_x - pbx, pill_y + pad_y - pby), pill_text, font=font_pill, fill=(255, 255, 255, 255))
+
+    # 2. Big 2-line Headline
+    palette = {
+        "white": (255, 255, 255, 255),
+        "pink": (255, 82, 152, 255),
+    }
+
+    def draw_centered_segments(y_top, segments, font):
+        total_w = sum(draw.textlength(txt, font=font) for txt, _ in segments)
+        x = (W - total_w) / 2.0
+        for txt, color_key in segments:
+            color = palette.get(color_key, palette["white"])
+            draw.text((x + 3, y_top + 5), txt, font=font, fill=(0, 0, 0, 185))
+            draw.text((x, y_top), txt, font=font, fill=color)
+            x += draw.textlength(txt, font=font)
+
+    draw_centered_segments(1282, headline_line1, font_h1)
+    draw_centered_segments(1386, headline_line2, font_h1)
+
+    # 3. Clean subline
+    sw, sh, sbx, sby = text_size(subline, font_sub)
+    sx = (W - sw) // 2
+    sy = 1522
+    draw.text((sx + 2, sy + 3), subline, font=font_sub, fill=(0, 0, 0, 160))
+    draw.text((sx, sy), subline, font=font_sub, fill=(255, 224, 236, 245))
+
+    os.makedirs(os.path.dirname(out_png), exist_ok=True)
+    canvas.convert("RGB").save(out_png, "PNG", optimize=True)
+    return out_png
+
+
+def replace_end_card(in_mp4, end_png, out_mp4, replace_from_s):
+    """Replace the video from replace_from_s to EOF with end_png while preserving original audio."""
+    os.makedirs(os.path.dirname(out_mp4), exist_ok=True)
+    run_ffmpeg([
+        "ffmpeg", "-y",
+        "-i", in_mp4,
+        "-loop", "1", "-framerate", str(FPS), "-i", end_png,
+        "-filter_complex",
+        f"[1:v]scale={W}:{H},setsar=1[card];[0:v][card]overlay=0:0:enable='gte(t,{replace_from_s:.3f})':shortest=1,format=yuv420p[vout]",
+        "-map", "[vout]", "-map", "0:a:0",
+        "-r", str(FPS),
+        "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        "-c:a", "copy",
+        out_mp4,
+    ])
+    return out_mp4
 
 
 def render_clip(out_mp4, dur, v_in, v_ss, vf, a_in=None, a_ss=0.0, a_gain=1.0, is_still=False):

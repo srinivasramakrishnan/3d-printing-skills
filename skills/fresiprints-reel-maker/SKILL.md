@@ -27,10 +27,13 @@ Standardized production workflow and visual identity for `@fresiprints` 9:16 ver
   - **Safe Zone**: Center captions around `Y = 1360 px` with `≥ 110 px` left/right margins (clear of Instagram/TikTok bottom description and right-side action buttons). Adjust vertically (e.g., `Y = 1060 px` or `Y = 1480 px`) when needed so text never blocks the hero toy/action.
   - **Hero Callout Pills**: `48 px` inside `#C2185B` pill (e.g., `"Four quarters = one whole"`).
   - **Subtle Info Pills**: `34 px` inside frosted dark pill (e.g., `"PLA • filter + purifier on"`, `"now @fresiprints"`).
-  - **Signature End Card (`3.0 s`)**: Dark-pink radial gradient, minimal geometric 4-quarter fraction mark with 4 green knob dots, upright Bold (`index=0`, `60 px`) headline, upright DemiBold (`index=2`, `42 px`, `#FFE0EC`) subline, and white rounded pill containing `@fresiprints` (`52 px`, `#AD1457`). Default copy:
-    - Headline: `More dark pink toys` / `coming soon`
-    - Subline: `Follow to stay tuned`
-    - Handle pill: `@fresiprints`
+  - **Signature End Card (`3.0 s`)**: Dark-pink radial gradient (`#DC1E68` → `#7B0D3E`), minimal geometric 4-quarter fraction mark with 4 green knob dots, and the standardized **comment-to-receive CTA** (`cta_keyword`, e.g., `"FRACTIONS"`):
+    - Kicker (`38 px` DemiBold `#FFE0EC`): `Want to print this?`
+    - Headline (`62 px` Bold `#FFFFFF`): `Follow & comment`
+    - Keyword Pill (`64 px` Bold `#FF5298` on dark frosted pill): `'FRACTIONS'`
+    - Action line (`44 px` DemiBold `#FFE0EC`): `to receive the STL files`
+    - Handle pill (`52 px` Bold `#AD1457` on white pill): `@fresiprints`
+  - **Design System & Cover/Caption Suite**: Always follow `.agents/skills/fresiprints-design-system/SKILL.md` for tokens/rules and `.agents/skills/fresiprints-cover-and-caption/SKILL.md` for generating the grid-safe cover (`fresiprints_reel_N_cover.png`) and IG caption (`caption.txt`).
 
 ## Non-Negotiable Editorial & Privacy Rules
 
@@ -53,11 +56,17 @@ Standardized production workflow and visual identity for `@fresiprints` 9:16 ver
 3. **Build with `scripts/reel_lib.py`**:
    - Import the shared helpers from `.agents/skills/fresiprints-reel-maker/scripts/reel_lib.py`:
      - `generate_felt_piano(out_wav, duration)` — warm Fmaj7/C/E/Dm9/Bbmaj7 acoustic felt-piano bed.
-     - `make_end_card(out_png, headline_lines, subline, handle="@fresiprints")` — brand end card.
+     - `make_end_card(out_png, ..., cta_keyword="FRACTIONS", cta_action="to receive the STL files")` — brand CTA end card.
+     - `make_cover(src_image, out_png, eyebrow, headline_line1, headline_line2, subline)` — consistent 9:16 grid-safe Instagram cover.
+     - `replace_end_card(in_mp4, end_png, out_mp4, replace_from_s)` — swap the closing end card while preserving audio.
      - `render_clip(...)` — trims, crops/scales to `1080×1920 @ 30fps`, attaches synced audio.
      - `render_overlays(captions, callouts, total_dur, ov_dir)` — generates transparent PNG overlays + ffmpeg concat manifest.
      - `render_final_reel(base_video, ov_concat, piano_wav, out_path, total_dur, vol_expr)` — composites video, captions, and automated audio mix.
-   - Save the final output to `reels/reel N/fresiprints_reel_N.mp4`.
+   - Save deliverables to `reels/reel N/`:
+     - `fresiprints_reel_N.mp4` (9:16 reel with 3.0s CTA end card)
+     - `fresiprints_reel_N_cover.png` (9:16 grid-safe cover)
+     - `caption.txt` (hooking IG caption + hashtags + pinned comment)
 4. **Mandatory Verification**:
-   - Extract a 2-second-interval contact sheet of the rendered MP4 and visually inspect **every frame** for: zero kid face, clean caption safe-zone placement (no overlap with hero toy/knobs), crisp screen crops, and clean end card.
+   - Extract a 2-second-interval contact sheet of the rendered MP4 and visually inspect **every frame** for: zero kid face, clean caption safe-zone placement (no overlap with hero toy/knobs), crisp screen crops, and clean CTA end card.
+   - Visually inspect `fresiprints_reel_N_cover.png` for zero kid face, consistent `Avenir Next Bold` eyebrow + headline typography, and 3:4 grid-safe framing.
    - Extract and listen to the final mixed audio MP3 to verify levels, natural sound clarity, piano lift, and smooth end-card fade-out.
